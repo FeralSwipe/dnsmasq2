@@ -20,25 +20,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
+          persist-credentials: false
 
-      - name: Build and publish ShadowCat-WL.conf
+      - name: Build ShadowCat-WL.conf
+        run: python3 scripts/build_shadowrocket.py
+
+      - name: Publish to the Shadowrocket release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for attempt in 1 2 3; do
-            if [ "$attempt" -gt 1 ]; then
-              git fetch origin main
-              git switch --detach FETCH_HEAD
-            fi
-            python3 scripts/build_shadowrocket.py
-            git add -- ShadowCat-WL.conf
-            if git diff --cached --quiet -- ShadowCat-WL.conf; then
-              echo 'ShadowCat-WL.conf is up to date'
-              exit 0
-            fi
-            git commit -m 'Update Shadowrocket config'
-            if git push origin HEAD:main; then
-              exit 0
-            fi
-          done
-          exit 1
+          tag=shadowrocket
+          config=ShadowCat-WL.conf
+          previous="$RUNNER_TEMP/$config"
+
+          if ! has_asset=$(gh release view "$tag" --json assets --jq '.assets | any(.name == "ShadowCat-WL.conf")'); then
+            gh release create "$tag" "$config" --target "$(git rev-parse HEAD)" --latest=false \
+              --title 'Shadowrocket' \
+              --notes 'Shadowrocket configuration built from [Clash / Mihomo](https://vahellame.github.io/russia-whitelist-routing/3x-ui/#clash). [Upstream MIT license](https://github.com/FeralSwipe/dnsmasq2/blob/main/shadowrocket/LICENSE.upstream).'
+            exit 0
+          fi
+
+          if [ "$has_asset" = false ]; then
+            gh release upload "$tag" "$config"
+            exit 0
+          fi
+
+          gh release download "$tag" --pattern "$config" --output "$previous"
+          if cmp -s "$config" "$previous"; then
+            echo 'ShadowCat-WL.conf is up to date'
+            exit 0
+          fi
+
+          if ! gh release upload "$tag" "$config" --clobber; then
+            echo 'Upload failed. Restoring previous release asset.' >&2
+            gh release upload "$tag" "$previous" --clobber
+            exit 1
+          fi

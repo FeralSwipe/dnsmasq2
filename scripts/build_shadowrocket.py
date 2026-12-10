@@ -99,8 +99,7 @@ def render_config(template, rules):
                 imported.append(rule)
                 seen.add(rule.lower())
         if imported:
-            label = f"# Clash / Mihomo: {SOURCE_URL}#clash"
-            parts[index] = "\n\n".join(filter(None, (manual_rules, "\n".join([label, *imported])))) + "\n\n"
+            parts[index] = "\n\n".join(filter(None, (manual_rules, "\n".join(imported)))) + "\n\n"
 
     for index in (1, 3, 5):
         parts[index] = f"#{parts[index]}\n"
